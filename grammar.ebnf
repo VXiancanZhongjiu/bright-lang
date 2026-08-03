@@ -1,0 +1,126 @@
+// 语法标准见 Bright-EBNF_grammar.md
+
+/* 简化元函数 */
+<to_string(arg)> = <__TO_STRING__(arg)>;
+
+<builtin(arg)> = "$", <to_string(arg)>;
+<builtin_object(arg)> = "$$", "::", <to_string(arg)>;
+<macro(arg)> = "#", <to_string(arg)>;
+<attribute(arg)> = "@", "[", <to_string(arg)>, "]";
+
+/* 简化语法表示 */
+$__HOLDER__ ::= <builtin(__HOLDER__)>;
+$$::__HOLDER__ ::= <builtin_object(__HOLDER__)>;
+#__HOLDER__ ::= <macro(__HOLDER__)>;
+@[__HOLDER__] ::= <attribute(__HOLDER__)>;
+
+/* 标识符 */
+
+<Unicode> = /* 任意 Unicode 码点 */;
+<XID_Start> = /* 满足 XID_Start 属性的 Unicode 码点 */;
+<XID_Continue> = /* 满足 XID_Continue 属性的 Unicode 码点 */;
+<Identifier> = (<XID_Start>, <XID_Continue>*) - "_";
+
+/* 字符 */
+<Char> = "'", <Unicode>, "'";
+
+/* 字符串 */
+<StringLiteral> = '"', <Unicode>*, '"';
+<Delimiter> = <XID_Continue>{0, 16};
+<RawStringLiteral> = "r(", <Delimiter>, '"', <Unicode>*, '"', <Delimiter>, ")";
+
+/* 数字 */
+<Digit2> = "0" | "1";
+<Digit8> = [0, 7];
+<Digit10> = [0, 9];
+<Digit16> = [0, 9] | [a, f] | [A, F];
+
+<Integer2> = "+" | "-", "0b" | "0B", <Digit2>+;
+<Integer8> = "+" | "-", "0o" | "0O", <Digit8>+;
+<Integer10> = "+" | "-", <Digit10>+;
+<Integer16> = "+" | "-", "0x" | "0X", <Digit16>+;
+
+<Integer> = <Integer2> | <Integer8> | <Integer10> | <Integer16>;
+<Decimal> = "+" | "-", <Digit10>+, ".", <Digit10>*;
+<Number> = <Integer> | <Decimal>;
+
+/* 内置指令导入 */
+<BuiltinImportDeclaration> = #include, <builtin()> | "all_builtins", ";";
+<BuiltinImportDeclaration> = #exclude, <builtin()> | "all_builtins", ";";
+
+/* 类型 */
+<Type> = <TypeIdentifier>, <TemplateArguments>?;
+
+/* 赋值 */
+<AssignmentExpression> = <VariableIdentifier>, "=", <Expression>;
+
+/* 移动 */
+<MoveExpression> = <VariableIdentifier>, "<-", <Expression>;
+
+/* 变量声明 */
+<VariableDeclaration> = $var, ($mut)?, <VariableIdentifier>, (":", <Type>)?, ("=" | "<-", <Expression>)?, ";"?;
+
+/* 函数 */
+<FunctionDeclaration> = $fn, <FunctionIdentifier>, <TemplateParameters>?, <FunctionParameters>,
+    "->", <ReturnType>, ("|", $throw, <ThrowList> | "_")?, <FunctionContract>?, <FunctionCodeBlock>, ";"?;
+
+<FunctionCallExpression> = ($try)?, ($unsafe)?, <FunctionIdentifier>, <TemplateArguments>?, "(", <FunctionArguments>?, ")";
+
+<FunctionIdentifier> = <Identifier>;
+<TypeHolder> = "..."?, <Identifier>;
+
+<TemplateParameter> = $type, <TypeHolder>;
+<TemplateParameters> = "<", <TemplateParameter>, (",", <TemplateParameter>)*, ">";
+
+<TemplateArgument> = <Type>;
+<TemplateArguments> = "<", <TemplateArgument>, (",", <TemplateArgument>)*, ">";
+
+<FunctionParameter> = <Identifier>, ":", <Type>;
+<FunctionParameters> = "(", (<FunctionParameter>, (",", <FunctionParameter>)*)?, ")";
+
+<FunctionArgument> = <Expression>;
+<FunctionArguments> = "(", (<FunctionArgument>, (",", <FunctionArgument>)*)?, ")";
+
+<ReturnType> = <Type>;
+<ThrowList> = <Type>, (",", <Type>)*;
+
+<FunctionContract> = "[[", 
+    ($require, <BoolExpression>, ";")?, 
+    ($ensure, <BoolExpression>, ";")?, 
+"]]";
+
+/* 结构体 */
+<StructDeclaration> = $struct, <StructIdentifier>, <TemplateParameters>?, <StructCodeBlock>, <StructContract>?, ";"?;
+<ImplementDeclaration> = $impl, <TemplateParameters>?, <StructName>, <ImplementCodeBlock>;
+<StructContract> = "[[", $invariant, <BoolExpression>, ";", "]]";
+<ObjectFunctionCallExpression> = <Object>, ".", <FunctionCallExpression>;
+<StructFunctionCallExpression> = <Struct>, "::", <FunctionCallExpression>;
+
+/* 特质 */
+<TraitDeclaration> = $trait, <TraitIdentifier>, <CodeBlock>, ";"?;
+
+/* 模块 */
+<ModuleDeclaration> = $module, <ModuleIdentifier>, <ModuleCodeBlock>, ";"?;
+
+/* 别名 */
+<IdentifierAliasDeclaration> = #define, <Identifier>, "=", <Identifier>;
+<TypeAliasDeclaration> = $type, <Identifier>, "=", <Type>;
+<ModuleAliasDeclaration> = $module, <Identifier>, "=", <Module>;
+
+<LoopForStatement> = $loop, <Identifier>, ":", <Range>, <CodeBlock>, ";"?;
+<LoopWhileStatement> = $loop, $if, <BoolExpression>, <CodeBlock>, ";"?;
+<LoopCStyleStatement> = $loop, "(", <Initialization>?, ";", <Condition>?, ";", <Execution>?, ")", <CodeBlock>, ";"?;
+
+<Range> = <Integer>, "..<" | "..", <Integer>, ("(", <Integer>, ")")?;
+
+<IfStatement> = $if, <BoolExpression>, <CodeBlock>, ($else, <CodeBlock>)?, ";"?;
+<IfMatchStatement> = $if, <Expression>, <MatchCodeBlock>, ";"?;
+
+<MatchCodeBlock> = "{", <MatchItem>+, "}";
+<MatchItem> = <Expression> | "_", "=>", "{", <CodeBlock>, "}", ";"?;
+
+<CodeBlock> = "{", <Statement>*, <Expression>?, "}";
+<UnsafeCodeBlock> = $unsafe, <BasicCodeBlock>;
+<Expression> =
+
+<>

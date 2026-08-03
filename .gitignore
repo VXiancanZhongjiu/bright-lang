@@ -1,0 +1,8 @@
+/.idea/
+/.txt
+/target/
+.env
+/inner/
+.trae
+.vscode
+setup_repo.sh

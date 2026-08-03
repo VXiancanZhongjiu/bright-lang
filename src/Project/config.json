@@ -1,0 +1,23 @@
+{
+  "project": {
+    "name": "bright_compiler",
+    "version": "v0.0.1",
+    "edition": "0.1"
+  },
+  "dependencies": [
+    {
+      "name": "random",
+      "version": "v_._._",
+      "min_version": "v1.3.2",
+      "max_version": "v1.7.10",
+      "time": "2021/10/10"
+    },
+    {
+      "name": "stackful_coroutine",
+      "version": "v_._._",
+      "min_version": "v1.3.2",
+      "max_version": "v1.7.10",
+      "time": "2023/07/15"
+    }
+  ]
+}
