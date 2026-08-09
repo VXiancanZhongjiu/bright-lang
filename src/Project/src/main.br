@@ -1,5 +1,11 @@
-$module lib {
-    $fn func(&Int32, &Float64) -> &String {
-        
+$fn func1() -> A | $throw B {
+    $if cond {
+        $return a;
+    }
+    $else {
+        $throw b;
     }
 }
+something_bad;
+$fn func2() -> B {}
+[

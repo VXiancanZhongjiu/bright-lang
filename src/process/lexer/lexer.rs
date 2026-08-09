@@ -209,7 +209,6 @@ impl Lexer {
             run_check_and_dedup!(self, token, check_attribute, error_positions);
             run_check_and_dedup!(self, token, check_macro_instruction, error_positions);
             run_check_and_dedup!(self, token, check_builtin, error_positions);
-            run_check_and_dedup!(self, token, check_builtin_object, error_positions);
         }
 
         // 检查栈中是否还有未匹配的左括号
@@ -695,20 +694,9 @@ impl Lexer {
             if !super::lexeme::BUILTINS_LIST.is_contained(&token.lexeme) {
                 self.errors.push(ErrorStorage::new(
                     token.clone(),
-                    format!("未知的内置指令: '{}'", token.lexeme),
+                    format!("未知的内置对象: '{}'", token.lexeme),
                 ));
             }
-        }
-    }
-
-    fn check_builtin_object(&mut self, token: &Token) {
-        if token.token_type == TokenType::BuiltinObject
-            && !super::lexeme::BUILTIN_OBJECTS_LIST.is_contained(&token.lexeme)
-        {
-            self.errors.push(ErrorStorage::new(
-                token.clone(),
-                format!("未知的内置对象: '{}'", token.lexeme),
-            ));
         }
     }
 

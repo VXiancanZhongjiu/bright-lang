@@ -5,7 +5,6 @@ use std::fmt;
 pub enum TokenType {
     Keyword,
     Builtin,
-    BuiltinObject,
     Identifier,
     Symbol,
     Attribute,
@@ -27,7 +26,6 @@ impl TokenType {
         match self {
             TokenType::Keyword => "Keyword",
             TokenType::Builtin => "Builtin",
-            TokenType::BuiltinObject => "BuiltinObject",
             TokenType::Identifier => "Identifier",
             TokenType::Symbol => "Symbol",
             TokenType::Attribute => "Attribute",
@@ -70,7 +68,6 @@ impl Token {
             match token_type {
                 TokenType::Keyword => super::lexeme::KEYWORDS_LIST.id(sv),
                 TokenType::Builtin => super::lexeme::BUILTINS_LIST.id(sv),
-                TokenType::BuiltinObject => super::lexeme::BUILTIN_OBJECTS_LIST.id(sv),
                 TokenType::Symbol => super::lexeme::SYMBOLS_LIST.id(sv),
                 TokenType::Attribute => super::lexeme::ATTRIBUTES_LIST.id(sv),
                 TokenType::MacroInstruction => {

@@ -1,0 +1,264 @@
+// 语法标准见 Bright-EBNF_grammar.md
+// 运算符优先级见 grammar.md
+
+/* ─── 元函数与简化表示 ─── */
+
+<to_string(arg)> = <__TO_STRING__(arg)>;
+
+<builtin(arg)> = <to_string(arg)>; // arg 须在 lexeme.rs 的 BUILTINS 数组中定义
+<keyword(arg)> = <to_string(arg)>; // arg 须在 lexeme.rs 的 KEYWORDS 数组中定义（如 $var, 4fn）
+<macro(arg)> = "#", <to_string(arg)>;
+<attribute(arg)> = "@", "[", <to_string(arg)>, "]";
+
+/* ─── 词法层 ─── */
+
+<Unicode> = /* 任意 Unicode 码点 */;
+<Escape> = "\\n" | "\\b" | "\\r";
+<XID_Start> = /* 满足 XID_Start 属性的 Unicode 码点 */;
+<XID_Continue> = /* 满足 XID_Continue 属性的 Unicode 码点 */;
+<Identifier> = (<XID_Start> | "$"), (<XID_Continue> | "$")*;
+
+<Char> = "'", <Unicode>, "'";
+<StringLiteral> = '"', (<Unicode>* | <Escape>*), '"';
+<RawStringLiteral> = "r", "#"*, <StringLiteral>, "#"*;
+
+<Digit2> = "0" | "1";
+<Digit8> = [0, 7];
+<Digit10> = [0, 9];
+<Digit16> = [0, 9] | [a, f] | [A, F];
+
+<Integer2> = ("+" | "-")?, ("0b" | "0B"), <Digit2>+;
+<Integer8> = ("+" | "-")?, ("0o" | "0O"), <Digit8>+;
+<Integer10> = ("+" | "-")?, <Digit10>+;
+<Integer16> = ("+" | "-")?, ("0x" | "0X"), <Digit16>+;
+
+<Integer> = <Integer2> | <Integer8> | <Integer10> | <Integer16>;
+<Decimal> = ("+" | "-")?, <Digit10>+, ".", <Digit10>*;
+<Number> = <Integer> | <Decimal>;
+
+<Literal> = <Number> | <StringLiteral> | <RawStringLiteral> | <Char>;
+
+/* ─── 预处理指令 ─── */
+
+<IncludeDeclaration> = #include, <StringLiteral>, ";";
+<DefineDeclaration> = #define, <Identifier>, "=", "`", <Identifier>, "`", ";";
+
+/* ─── 变量 / 常量声明 ─── */
+
+<VariableDeclaration> = "$var", ("$mut")?, <Identifier>, (":", <Type>)?, ("=" | "<-", <Expression>)?, ";"?;
+<ConstantDeclaration> = "$const", <Identifier>, (":", <Type>)?, ("=" | "<-", <Expression>), ";"?;
+
+/* ─── 函数 ─── */
+
+<Function> = <Identifier>, <TemplateParameters>?, <FunctionArguments>;
+
+<FunctionDeclaration> = "$fn", <Identifier>, <TemplateParameters>?, <FunctionParameters>,
+    "->", <Type>, ("|", "$throw", <ThrowList> | "_")?, <FunctionContract>?, <CodeBlock>, ";"?;
+
+<FunctionCallExpression> = ("$try")?, ("$unsafe")?, <Function>;
+
+<TemplateParameter> = "$type", ("..."?, <Identifier>);
+<TemplateParameters> = "<", <TemplateParameter>, (",", <TemplateParameter>)*, ">";
+
+<FunctionParameter> = <Identifier>, ":", <Type>;
+<FunctionParameters> = "(", (<FunctionParameter>, (",", <FunctionParameter>)*)?, ")";
+
+<FunctionArgument> = <Expression>;
+<FunctionArguments> = "(", <FunctionArgument>?, ")";
+
+<ThrowList> = <Type>, (",", <Type>)*;
+
+<FunctionContract> = "[[", 
+    ("$require", <Expression>, ";")?, 
+    ("$ensure", <Expression>, ";")?,
+"]]";
+
+/* ─── 类型 ─── */
+
+<Lifetime> = "~", <Identifier>;
+<ReferenceType> = <Lifetime>, "^", <Type>;
+<Type> = "$mut"?, <Identifier>, <TemplateArguments>?;
+
+<TemplateArgument> = <Type>;
+<TemplateArguments> = "<", <TemplateArgument>, (",", <TemplateArgument>)*, ">";
+
+<StructDeclaration> = "$type", <Identifier>, <TemplateParameters>?, "=", "$struct", <StructCodeBlock>, <StructContract>?, ";"?;
+<StructCodeBlock> = "{", (<StructField>, (",", <StructField>)*)?, ","?, "}";
+<StructField> = ("$pub")?, <Identifier>, ":", <Type>;
+<StructContract> = "[[", "$invariant", <Expression>, ";", "]]";
+
+<EnumDeclaration> = "$type", <Identifier>, <TemplateParameters>?, "=", "$enum", <EnumCodeBlock>, ";"?;
+<EnumCodeBlock> = "{", (<EnumField>, (",", <EnumField>)*)?, ","?, "}";
+<EnumField> = <Identifier>, ("(", <Type>, ")")?;
+
+<UnionDeclaration> = "$type", <Identifier>, <TemplateParameters>?, "=", "$union", <UnionCodeBlock>, ";"?;
+<UnionCodeBlock> = "{", (<UnionField>, (",", <UnionField>)*)?, ","?, "}";
+<UnionField> = ("$pub")?, <Identifier>, ":", <Type>;
+
+<ImplementDeclaration> = "$impl", <TemplateParameters>?, <Type>, <CodeBlock>;
+
+/* ─── 特质 ─── */
+ 
+<Trait> = <Identifier>, <TemplateArguments>?;
+<TraitDeclaration> = "$trait", <Identifier>, <TraitCodeBlock>, ";"?;
+<TraitCodeBlock> = "{", <TraitItem>*, "}";
+<TraitItem> = <FunctionDeclaration> | <TypeAliasDeclaration>;
+
+<TraitImplementDeclaration> = "$impl", <TemplateParameters>, <Type>, ":", <Trait>, <CodeBlock>;
+
+/* ─── 模块 ─── */
+ 
+<ModuleDeclaration> = "$module", <Identifier>, <CodeBlock>, ";"?;
+
+/* ─── 别名 ─── */
+
+<IdentifierAliasDeclaration> = #define, <Identifier>, "=", <Identifier>;
+<TypeAliasDeclaration> = "$type", <Identifier>, "=", <Type>;
+<ModuleAliasDeclaration> = "$module", <Identifier>, "=", <Identifier>;
+
+/* ─── 控制流 ─── */
+
+<ReturnStatement> = "$return", <Expression>?, ";";
+<BreakStatement> = "$break", ";";
+<ContinueStatement> = "$continue", ";";
+<DeferStatement> = "$defer", <Expression>, ";";
+
+/* if / else */
+<IfStatement> = "$if", <Expression>, <CodeBlock>, ("$else", (<CodeBlock> | <IfStatement>))?, ";"?;
+
+/* loop（三种形式） */
+<LoopStatement> = <LoopForStatement> | <LoopWhileStatement> | <LoopCStyleStatement>;
+
+<LoopForStatement> = "$loop", <Identifier>, ":", <Range>, <CodeBlock>, ";"?;
+<LoopWhileStatement> = "$loop", "$if", <Expression>, <CodeBlock>, ";"?;
+<LoopCStyleStatement> = "$loop", "(", (<VariableDeclaration> | <Expression>)?, ";", <Expression>?, ";", <Expression>?, ")", <CodeBlock>, ";"?;
+
+<Range> = <Expression>, ("..<" | ".."), <Expression>, ("(", <Expression>, ")")?;
+
+<MatchStatement> = "$match", <Expression>, <MatchCodeBlock>, ";"?;
+<MatchCodeBlock> = "{", <MatchItem>+, "}";
+<MatchItem> = (<Expression> | "_"), "=>", <CodeBlock>, ";"?;
+
+<CodeBlock> = ("$unsafe")?, "{", <Statement>*, <Expression>?, "}";
+
+/* ═══════════════════════════════════════════════════════
+   表达式 — 按运算符优先级分层（先解析在上，后解析在下）
+   ═══════════════════════════════════════════════════════ */
+
+
+/* ── L1: 原子表达式 ── */
+
+<Expression1> = <Literal> | <Identifier> | "_" | "(", <Expression>, ")" | <CodeBlock>;
+
+
+/* ── L2: 后缀运算符 ── */
+
+<Expression2> = <Expression2>, "(", <Arguments>?, ")" |
+                <Expression2>, "[", <Expression>, "]" |
+                <Expression2>, ".", <Identifier> |
+                <Expression2>, "::", <Identifier> |
+                <Expression2>, ("++" | "--") |
+                <Expression2>, "^" |
+                <FunctionCallExpression> |
+                <Expression1>;
+
+/* ── L3: 一元前缀运算符 ── */
+
+<Expression3> = <PrefixOp>, <Expression3> | <Expression2>;
+<PrefixOp> = "-" | "!" | "~" | "++" | "--" | "&" | "^";
+
+
+/* ── L4: 幂（右结合） ── */
+
+<Expression4> = <Expression3>, "**", <Expression4> | <Expression3>;
+
+
+/* ── L5: 乘除取模求对数（左结合） ── */
+
+<Expression5> = <Expression5>, ("*" | "/" | "//" | "%" | "%%"), <Expression4> | <Expression4>;
+
+
+/* ── L6: 加减（左结合） ── */
+
+<Expression6> = <Expression6>, ("+" | "-"), <Expression5> | <Expression5>;
+
+
+/* ── L7: 位移（左结合） ── */
+
+<Expression7> = <Expression7>, ("<<" | ">>"), <Expression6> | <Expression6>;
+
+
+/* ── L8: 按位与（左结合） ── */
+
+<Expression8> = <Expression8>, "&", <Expression7> | <Expression7>;
+
+
+/* ── L9: 按位或 / 按位异或（左结合） ── */
+
+<Expression9> = <Expression9>, ("|" | "^"), <Expression8> | <Expression8>;
+
+
+/* ── L10: 关系比较（左结合） ── */
+
+<Expression10> = <Expression10>, ("<" | ">" | "<=" | ">="), <Expression9> | <Expression9>;
+
+
+/* ── L11: 相等比较（左结合） ── */
+
+<Expression11> = <Expression11>, ("==" | "!="), <Expression10> | <Expression10>;
+
+
+/* ── L12: 逻辑与（左结合） ── */
+
+<Expression12> = <Expression12>, "&&", <Expression11> | <Expression11>;
+
+
+/* ── L13: 逻辑或（左结合） ── */
+
+<Expression13> = <Expression13>, "||", <Expression12> | <Expression12>;
+
+
+/* ── L14: 赋值 / 移动（右结合） ── */
+
+<Expression> = <Expression13>, ("=" | "<-"), <Expression> | <Expression13>;
+
+/* 调用参数 */
+<Argument> = <Expression>;
+<Arguments> = <Argument>, (",", <Argument>)*;
+
+/* ═══════════════════════════════════════════════════════
+   语句
+   ═══════════════════════════════════════════════════════ */
+
+<Statement> = <VariableDeclaration> |
+              <ConstantDeclaration> |
+              <IfStatement> |
+              <LoopStatement> |
+              <MatchStatement> |
+              <ReturnStatement> |
+              <BreakStatement> |
+              <ContinueStatement> |
+              <DeferStatement> |
+              <ExpressionStatement>;
+
+/* 表达式语句（以分号结尾的表达式） */
+<ExpressionStatement> = <Expression>, ";";
+
+/* 顶层声明：任意声明或 import 指令 */
+<TopLevelItem> = <VariableDeclaration> |
+                 <ConstantDeclaration> |
+                 <FunctionDeclaration> |
+                 <StructDeclaration> |
+                 <EnumDeclaration> |
+                 <UnionDeclaration> |
+                 <TraitDeclaration> |
+                 <ModuleDeclaration> |
+                 <ModuleAliasDeclaration> |
+                 <ImplementDeclaration> |
+                 <TypeAliasDeclaration> |
+                 <IdentifierAliasDeclaration> |
+                 <IncludeDeclaration> |
+                 <DefineDeclaration> |
+                 <Statement>;
+
+<Program> = <TopLevelItem>*;

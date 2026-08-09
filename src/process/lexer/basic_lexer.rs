@@ -207,11 +207,12 @@ impl BasicLexer {
     fn scan_identifier(&mut self) -> Token {
         loop {
             let c = self.peek(0);
-            // ASCII 字母数字/下划线，或非 ASCII 码点 → 视为标识符字符
+            // ASCII 字母数字/下划线/$，或非 ASCII 码点 → 视为标识符字符
             if (c >= 'a' && c <= 'z')
                 || (c >= 'A' && c <= 'Z')
                 || (c >= '0' && c <= '9')
                 || c == '_'
+                || c == '$'
                 || (c as u32) > 127
             {
                 self.advance();
@@ -224,33 +225,35 @@ impl BasicLexer {
         self.classify_identifier_token(&lexeme)
     }
 
-    // ──── 标识符分类：根据上下文和前导符号确定 Token 类型 ────
+    // ──── 标识符分类：通过查表确定 Token 类型 ────
+    /// $ 已内嵌在标识符词素中（如 "$var"、"$$"），不再需要前缀分割逻辑。
+    /// 优先级：Keyword > Builtin > use_set > use_all > Attribute > Identifier
     fn classify_identifier_token(&mut self, lexeme: &str) -> Token {
-        // $$::identifier → BuiltinObject（优先于 $identifier 和 $::identifier）
-        if self.prev_token.is_match("$$", TokenType::Symbol)
-            && self.last_token.is_match("::", TokenType::Symbol)
-        {
-            return self.make_token(TokenType::BuiltinObject);
+        // 以 $ 开头 → 查 KEYWORDS 列表（如 $var, $fn, $$）
+        if lexeme.starts_with('$') {
+            if lexeme::KEYWORDS_LIST.is_contained(lexeme) {
+                return self.make_token(TokenType::Keyword);
+            }
+            // $ 开头但不是关键字 → 普通标识符
+            return self.make_token(TokenType::Identifier);
         }
-        // $::identifier → Builtin（优先于 $identifier）
-        if self.prev_token.is_match("$", TokenType::Symbol)
-            && self.last_token.is_match("::", TokenType::Symbol)
-        {
-            return self.make_token(TokenType::Builtin);
-        }
-        // $identifier → Builtin
-        if self.last_token.is_match("$", TokenType::Symbol) {
-            return self.make_token(TokenType::Builtin);
-        }
-        // #identifier → MacroInstruction
+
+        // #identifier → MacroInstruction（由上次扫描到 # Symbol 时触发）
         if self.last_token.is_match("#", TokenType::Symbol) {
             return self.make_token(TokenType::MacroInstruction);
         }
-        // 检查是否是关键字
+
+        // 检查非 $ 开头关键字（如 _）
         if lexeme::KEYWORDS_LIST.is_contained(lexeme) {
             return self.make_token(TokenType::Keyword);
         }
 
+        // 检查编译器内置类型/函数（原 BuiltinObject：Ptr, Ref, as, type_of 等）
+        if lexeme::BUILTINS_LIST.is_contained(lexeme) {
+            return self.make_token(TokenType::Builtin);
+        }
+
+        // ── 以下为 #include / #exclude 相关逻辑（暂时保留死代码）──
         self.apply_pending_use_actions();
 
         // 检查是否在 #include 白名单中（仅 _use_all == false 时生效）
@@ -683,8 +686,8 @@ impl BasicLexer {
             return self.scan_char();
         }
 
-        // 标识符：字母/下划线/非 ASCII 码点
-        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (c as u32) > 127 {
+        // 标识符：字母/下划线/$/非 ASCII 码点
+        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || (c as u32) > 127 {
             return self.scan_identifier();
         }
 
@@ -713,6 +716,15 @@ impl BasicLexer {
             let token = self.next_token();
             tokens.push(token);
         }
+
+        // 追加显式 EOF token（语法分析器需要它来完成顶层规则）
+        tokens.push(Token::new(
+            TokenType::EndOfFile,
+            String::new(),
+            self.line,
+            self.column,
+            self.pos,
+        ));
 
         tokens
     }
